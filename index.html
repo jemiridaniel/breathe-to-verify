@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; media-src blob: mediastream:;">
+  <title>Breathe to Verify</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span>Breathe to Verify</span>
+      <span id="sim-badge" class="badge badge-warn" hidden>SIMULATED: no camera, not a real check</span>
+    </div>
+    <div class="bar-actions">
+      <button id="btn-sound" class="ghost" type="button" aria-pressed="true" title="Sound on or off (M)">Sound: on</button>
+      <button id="btn-judge" class="ghost" type="button" aria-pressed="false" title="Show the numbers behind the verdict (J)">Judge mode: off</button>
+    </div>
+  </header>
+
+  <!-- Spoken prompts are mirrored here for screen readers and as captions. -->
+  <div id="caption" class="caption" role="status" aria-live="polite"></div>
+
+  <main>
+    <!-- 1. Consent -->
+    <section id="screen-consent" class="screen" aria-labelledby="consent-title">
+      <h1 id="consent-title">Prove you are here, just by breathing.</h1>
+      <p class="lead">This check uses your camera to watch your breathing and asks you to follow a short rhythm, spoken aloud. You do not need to see the screen, blink, smile or turn your head.</p>
+      <ul class="facts">
+        <li><strong>What is measured:</strong> the rise and fall of your chest, your breathing rate and your pulse rate, from the camera.</li>
+        <li><strong>What is kept:</strong> nothing. No video is saved or sent by this app. Measurements stay in memory and are cleared when you finish or close the app.</li>
+        <li><strong>What it takes:</strong> about a minute and a half. Sit about an arm's length from the camera so your head and shoulders are in view, with light in front of you.</li>
+        <li><strong>Not medical:</strong> this is an identity check, not a health test.</li>
+      </ul>
+      <label class="check">
+        <input id="opt-no-hold" type="checkbox">
+        <span>I would rather not hold my breath. Give me a second breathing rhythm instead.</span>
+      </label>
+      <div class="actions">
+        <button id="btn-start" class="primary" type="button">Start the camera</button>
+      </div>
+      <p class="hint">You can stop at any time with the Stop button or the Escape key.</p>
+    </section>
+
+    <!-- 2. Framing -->
+    <section id="screen-framing" class="screen" hidden aria-labelledby="framing-title">
+      <h1 id="framing-title">Let's get you in view.</h1>
+      <div class="stage">
+        <div class="preview">
+          <video id="preview" autoplay playsinline muted></video>
+          <div id="no-video" class="no-video" hidden>Simulator: no camera in use</div>
+          <svg class="outline" viewBox="0 0 400 300" aria-hidden="true">
+            <ellipse cx="200" cy="105" rx="55" ry="68"/>
+            <path d="M70 300 C 80 215, 140 190, 200 190 C 260 190, 320 215, 330 300"/>
+          </svg>
+        </div>
+        <div class="side">
+          <p id="framing-hint" class="big-hint">Starting the camera...</p>
+          <div class="meter"><div id="framing-meter"></div></div>
+          <p class="hint">I will start automatically once I can see your face and shoulders for two seconds.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Session -->
+    <section id="screen-session" class="screen" hidden aria-labelledby="phase-title">
+      <div class="session-top">
+        <div class="progress"><div id="progress"></div></div>
+        <span id="step-label" class="step-label">Baseline</span>
+      </div>
+      <div class="session-main">
+        <div class="pacer-wrap">
+          <div id="pacer" class="pacer"></div>
+          <div class="pacer-text">
+            <h1 id="phase-title">Breathe normally</h1>
+            <p id="phase-sub" class="sub"></p>
+          </div>
+        </div>
+        <div class="trace-panel">
+          <div class="panel-label">Your breathing, live</div>
+          <canvas id="live-trace"></canvas>
+          <div id="judge-live" class="judge" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Verdict -->
+    <section id="screen-verdict" class="screen" hidden aria-labelledby="verdict-title">
+      <div id="verdict-head" class="verdict-head">
+        <h1 id="verdict-title">Live person verified</h1>
+        <p id="verdict-sub" class="lead"></p>
+      </div>
+      <ol id="verdict-steps" class="steps"></ol>
+      <div id="verdict-charts" class="charts"></div>
+      <div id="judge-verdict" class="judge" hidden></div>
+      <div class="actions">
+        <button id="btn-again" class="primary" type="button">Try again</button>
+        <button id="btn-done" class="ghost" type="button">Done</button>
+      </div>
+    </section>
+
+    <!-- Errors -->
+    <section id="screen-error" class="screen" hidden aria-labelledby="error-title">
+      <h1 id="error-title">Something went wrong</h1>
+      <p id="error-text" class="lead"></p>
+      <div class="actions">
+        <button id="btn-error-retry" class="primary" type="button">Try again</button>
+        <button id="btn-error-back" class="ghost" type="button">Back to start</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bar">
+    <span class="hint">No video is stored. Measurements are cleared when you finish.</span>
+    <button id="btn-stop" class="danger" type="button" hidden>Stop</button>
+  </footer>
+
+  <script src="./dist/renderer.js"></script>
+</body>
+</html>
