@@ -130,14 +130,20 @@ export interface LagResult {
  * and the SDK adds processing delay. Chooses the lag with the largest |r|
  * because the sign of the chest trace is not guaranteed.
  */
-export function bestLag(observed: number[], expected: number[], maxLag: number): LagResult {
+export function bestLag(observed: number[], expected: number[], maxLag: number, sign: -1 | 0 | 1 = 0): LagResult {
   const n = expected.length;
   let best: LagResult = { r: 0, lag: 0 };
+  // sign 0: either direction counts (|r|). sign -1 or 1: only that direction.
+  const score = (r: number) => (sign === 0 ? Math.abs(r) : sign * r);
+  let bestScore = -Infinity;
   for (let lag = 0; lag <= maxLag; lag++) {
     if (lag + n > observed.length) break;
     const window = detrend(observed.slice(lag, lag + n));
     const r = pearson(window, expected);
-    if (Math.abs(r) > Math.abs(best.r)) best = { r, lag };
+    if (score(r) > bestScore) {
+      bestScore = score(r);
+      best = { r, lag };
+    }
   }
   return best;
 }

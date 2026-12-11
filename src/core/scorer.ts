@@ -7,7 +7,14 @@ import { HoldStep, PacedStep, SessionPlan, pacerAt } from './challenge';
 import { Sample, bestLag, detrend, pearson, resample, std } from './signal';
 
 export interface Thresholds {
-  /** Minimum |correlation| between the trace and the pacer. */
+  /**
+   * Direction of the chest trace relative to the prompt. SmartSpectra's
+   * upperTrace goes DOWN on an inhale (r < 0 in every real run), so -1.
+   * 0 accepts either direction, which lets a mismatched rhythm line up
+   * "upside down" at the wrong delay.
+   */
+  traceSign: -1 | 0 | 1;
+  /** Minimum correlation between the trace and the prompt, in that direction. */
   minCorr: number;
   /** Minimum correlation in each half of the rhythm, at the overall best delay. */
   minHalfCorr: number;
@@ -37,7 +44,8 @@ export interface Thresholds {
 }
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
-  minCorr: 0.75,
+  traceSign: -1,
+  minCorr: 0.7,
   minHalfCorr: 0.6,
   maxLagSec: 5.0,
   holdMaxRatio: 0.3,
@@ -173,10 +181,13 @@ export function scorePaced(
   const maxLag = Math.round(th.maxLagSec * th.gridHz);
   const rs = resample(samples, start, start + step.duration + th.maxLagSec, th.gridHz);
   const validOk = validOkFraction(validation, start, start + step.duration);
-  const { r, lag } = bestLag(rs.values, expected, maxLag);
+  const { r, lag } = bestLag(rs.values, expected, maxLag, th.traceSign);
   const lagSec = lag / th.gridHz;
   const observedAligned = detrend(rs.values.slice(lag, lag + n));
-  const observed = r < 0 ? observedAligned.map((v) => -v) : observedAligned;
+  // Flip the trace into the prompt's direction for the half checks and the chart.
+  const flip = th.traceSign !== 0 ? th.traceSign < 0 : r < 0;
+  const observed = flip ? observedAligned.map((v) => -v) : observedAligned;
+  const directed = th.traceSign === 0 ? Math.abs(r) : th.traceSign * r;
 
   // A rhythm from another session can line up by chance over part of the
   // window. A person following THIS rhythm matches all the way through, so
@@ -186,19 +197,19 @@ export function scorePaced(
   const secondHalf = pearson(detrend(observed.slice(mid)), expected.slice(mid));
   const halfR = Math.min(firstHalf, secondHalf);
 
-  const score = clamp01((Math.min(Math.abs(r), halfR) - 0.3) / (0.9 - 0.3));
+  const score = clamp01((Math.min(directed, halfR) - 0.3) / (0.9 - 0.3));
   const base = { kind: 'paced' as const, coverage: rs.coverage, validOk, r, halfR, lagSec, score, expected, observed };
 
   if (validOk < th.minValidOk) return { ...base, status: 'retry', reason: 'Moved out of frame during the rhythm' };
   if (rs.coverage < th.minCoverage) return { ...base, status: 'retry', reason: 'Signal dropped during the rhythm' };
-  if (Math.abs(r) < th.minCorr || halfR < th.minHalfCorr) {
+  if (directed < th.minCorr || halfR < th.minHalfCorr) {
     return {
       ...base,
       status: 'fail',
-      reason: `Breathing did not follow the rhythm (match ${pct(Math.abs(r))}, weakest half ${pct(Math.max(halfR, 0))})`,
+      reason: `Breathing did not follow the rhythm (match ${pct(Math.max(directed, 0))}, weakest half ${pct(Math.max(halfR, 0))})`,
     };
   }
-  return { ...base, status: 'pass', reason: `Breathing followed the rhythm (match ${pct(Math.abs(r))}, delay ${lagSec.toFixed(1)} s)` };
+  return { ...base, status: 'pass', reason: `Breathing followed the rhythm (match ${pct(directed)}, delay ${lagSec.toFixed(1)} s)` };
 }
 
 export function scoreHold(

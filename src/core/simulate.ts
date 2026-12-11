@@ -94,9 +94,10 @@ export function makeSubject(
       break;
   }
 
+  // SmartSpectra's chest trace goes down on an inhale, so the model does too.
   return {
     at: (t: number) =>
-      clean(t) + drift * Math.sin(2 * Math.PI * driftF * t + driftPhase) + noise * gaussian(rng),
+      -clean(t) + drift * Math.sin(2 * Math.PI * driftF * t + driftPhase) + noise * gaussian(rng),
   };
 }
 
