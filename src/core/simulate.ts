@@ -75,7 +75,8 @@ export function makeSubject(
   let clean: (t: number) => number;
   switch (scenario) {
     case 'live':
-      clean = follower(plan, timeline, rng, uniform(rng, 0.4, 1.8));
+      // Reaction time plus SDK smoothing: real sessions showed about 2.5 s or more.
+      clean = follower(plan, timeline, rng, uniform(rng, 0.5, 4.0));
       break;
     case 'replay':
       clean = naturalBreather(rng, 1);
@@ -83,7 +84,7 @@ export function makeSubject(
     case 'replay_paced': {
       // Someone who followed an earlier, different session.
       const other = planLike(plan, seededRng(Math.floor(rng() * 2 ** 32)));
-      clean = follower(other, timeline, rng, uniform(rng, 0.4, 1.8));
+      clean = follower(other, timeline, rng, uniform(rng, 0.5, 4.0));
       break;
     }
     case 'photo':

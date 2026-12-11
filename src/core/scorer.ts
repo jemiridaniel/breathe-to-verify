@@ -34,7 +34,7 @@ export interface Thresholds {
 export const DEFAULT_THRESHOLDS: Thresholds = {
   minCorr: 0.7,
   minHalfCorr: 0.6,
-  maxLagSec: 2.5,
+  maxLagSec: 5.0,
   holdMaxRatio: 0.4,
   recoveryMinRatio: 0.5,
   holdSettleSec: 1.5,
@@ -198,17 +198,20 @@ export function scoreHold(
   start: number,
   restStd: number,
   th: Thresholds = DEFAULT_THRESHOLDS,
+  delaySec = 0,
 ): HoldResult {
-  const cue = start + step.leadIn;
+  // The trace trails the prompt (reaction time plus the SDK's own smoothing),
+  // so the hold windows are shifted by the delay measured in the rhythm step.
+  const cue = start + step.leadIn + delaySec;
   const release = cue + step.hold;
-  const whole = resample(samples, start, start + step.duration, th.gridHz);
+  const whole = resample(samples, start + delaySec, start + delaySec + step.duration, th.gridHz);
   // Still breathing just before the cue: a recording that stops early fails here.
   // The window is shorter than a breath or two, so only the mean is removed:
   // detrending a half-breath would erase the very movement we look for.
   const pre = windowStd(samples, cue - th.preCueSec, cue, th, false);
   const hold = windowStd(samples, cue + th.holdSettleSec, release, th);
   const rec = windowStd(samples, release + 1, release + step.recovery, th, false);
-  const validOk = validOkFraction(validation, start, start + step.duration);
+  const validOk = validOkFraction(validation, start, start + step.duration + delaySec);
   const preRatio = restStd > 0 ? pre.s / restStd : 0;
   const holdRatio = restStd > 0 ? hold.s / restStd : Infinity;
   const recoveryRatio = restStd > 0 ? rec.s / restStd : 0;
@@ -253,11 +256,18 @@ export function scoreSession(
 ): SessionResult {
   const sorted = samples.slice().sort((a, b) => a.t - b.t);
   const baseline = scoreBaseline(sorted, validation, timeline.baselineStart, plan.baseline, th);
-  const steps: StepResult[] = plan.steps.map((step, i) =>
-    step.kind === 'paced'
-      ? scorePaced(sorted, validation, step, timeline.stepStarts[i], th)
-      : scoreHold(sorted, validation, step, timeline.stepStarts[i], baseline.restStd, th),
-  );
+  const steps: StepResult[] = [];
+  // Delay between prompt and trace, measured on the first rhythm that passed.
+  let delaySec = 1.0;
+  plan.steps.forEach((step, i) => {
+    if (step.kind === 'paced') {
+      const r = scorePaced(sorted, validation, step, timeline.stepStarts[i], th);
+      if (r.status === 'pass' && !steps.some((s) => s.kind === 'paced' && s.status === 'pass')) delaySec = r.lagSec;
+      steps.push(r);
+    } else {
+      steps.push(scoreHold(sorted, validation, step, timeline.stepStarts[i], baseline.restStd, th, delaySec));
+    }
+  });
   const all = [baseline.status, ...steps.map((s) => s.status)];
   let verdict: Verdict = 'verified';
   if (all.includes('fail')) verdict = 'not_verified';

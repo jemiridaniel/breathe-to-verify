@@ -272,7 +272,6 @@ async function runSession(myRun: number) {
   const canvas = $<HTMLCanvasElement>('live-trace');
   const judgeLive = $('judge-live');
   let lastPhase = '';
-  let lastSpokenAt = 0;
   let toneRunning = false;
   let lostSince: number | null = null;
 
@@ -284,7 +283,6 @@ async function runSession(myRun: number) {
       if (!a.done && t >= a.at) {
         a.done = true;
         voice.say(a.text);
-        lastSpokenAt = t;
       }
     }
 
@@ -313,8 +311,10 @@ async function runSession(myRun: number) {
       sub.textContent = `Breath ${Math.min(p.breath + 1, (step as PacedStep).breaths.length)} of ${(step as PacedStep).breaths.length}`;
       label.textContent = stepLabel(plan, i);
       // Short spoken cue at each phase change, unless an instruction is still playing.
+      // Spoken cue at each phase change; the voice skips it (but still clicks)
+      // if an instruction is still playing.
       const phaseKey = `${i}-${p.breath}-${p.phase}`;
-      if (phaseKey !== lastPhase && t - lastSpokenAt > 3.5) voice.cue(p.phase === 'inhale' ? 'In' : 'Out');
+      if (phaseKey !== lastPhase && p.phase !== 'done') voice.cue(p.phase === 'inhale' ? 'In' : 'Out');
       lastPhase = phaseKey;
     } else {
       const h = step as HoldStep;
@@ -365,6 +365,7 @@ async function runSession(myRun: number) {
         `breathing     ${breathingRate ? breathingRate.toFixed(1) + ' /min' : '-'}`,
         `pulse         ${pulse ? pulse.toFixed(0) + ' bpm' : '-'}`,
         `seed          ${seed}`,
+        `voice         ${voice.status}`,
       ].join('\n');
     }
 
@@ -396,9 +397,9 @@ async function finish(plan: SessionPlan, timeline: Timeline, seed: number, myRun
   voice.say(abortReason ?? 'Thank you. Checking your result.');
 
   // The SDK reports samples with a short processing delay: wait until the
-  // trace covers the whole session (plus the allowed lag), up to 8 s.
+  // trace covers the whole session (plus the allowed lag), up to 10 s.
   const needed = timeline.stepStarts[plan.steps.length - 1] + plan.steps[plan.steps.length - 1].duration + DEFAULT_THRESHOLDS.maxLagSec + 0.3;
-  const waitUntil = now() + 8;
+  const waitUntil = now() + 10;
   while (!abortReason && now() < waitUntil && (samples.length === 0 || samples[samples.length - 1].t < needed)) {
     await new Promise((r) => setTimeout(r, 200));
     if (myRun !== runId) return;

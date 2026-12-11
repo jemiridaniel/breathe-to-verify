@@ -17,7 +17,7 @@ function verifiedRate(scenario: Scenario, n: number, includeHold: boolean, noise
     const plan = planSession(rng, i, { includeHold });
     const tl = timelineFor(plan, 1000);
     const subject = makeSubject(scenario, plan, tl, rng, { noise });
-    const end = tl.stepStarts[tl.stepStarts.length - 1] + plan.steps[plan.steps.length - 1].duration + 3;
+    const end = tl.stepStarts[tl.stepStarts.length - 1] + plan.steps[plan.steps.length - 1].duration + 6;
     const samples = sampleSubject(subject, 1000, end, 30, rng);
     if (scoreSession(plan, tl, samples, ALL_OK).verdict === 'verified') verified++;
   }
@@ -50,7 +50,7 @@ describe('session scoring (simulated)', () => {
     const plan = planSession(rng, 7, { includeHold: true });
     const tl = timelineFor(plan, 1000);
     const subject = makeSubject('live', plan, tl, rng);
-    const end = tl.stepStarts[1] + plan.steps[1].duration + 3;
+    const end = tl.stepStarts[1] + plan.steps[1].duration + 6;
     const samples = sampleSubject(subject, 1000, end, 30, rng);
     const lost: ValidationEvent[] = [{ t: 999, ok: false }];
     expect(scoreSession(plan, tl, samples, lost).verdict).toBe('retry');

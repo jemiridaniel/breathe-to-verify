@@ -22,10 +22,10 @@ All logic is in [`src/core/scorer.ts`](src/core/scorer.ts); every threshold is i
 
 | Check | Rule (default) |
 | --- | --- |
-| Rhythm match | Correlation between the chest trace and the prompt ≥ 0.70, at the best delay between 0 and 2.5 s |
+| Rhythm match | Correlation between the chest trace and the prompt ≥ 0.70, at the best delay between 0 and 5 s (real sessions show about 2.5 s or more: reaction time plus the SDK's smoothing) |
 | Rhythm, both halves | Each half of the rhythm must also match (≥ 0.60) at that same delay, so a rhythm that lines up by chance for part of the window fails |
 | Still breathing before the cue | Movement in the 3.5 s before "hold" ≥ 0.35 × baseline |
-| Hold | Movement from 1.5 s after the cue to release ≤ 0.40 × baseline |
+| Hold | Movement from 1.5 s after the cue to release ≤ 0.40 × baseline. Hold windows are shifted by the delay measured in the rhythm step |
 | Recovery | Movement after release ≥ 0.50 × baseline |
 | Signal quality | ≥ 80% trace coverage and ≥ 70% "framing OK" reports in each window, otherwise the verdict is **retry**, never a false pass or fail |
 
@@ -53,7 +53,7 @@ These are models, not measurements. Real thresholds must be tuned on real SmartS
 ## Setup
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/breathe-to-verify
+git clone https://github.com/jemiridaniel/breathe-to-verify
 cd breathe-to-verify
 npm install
 cp .env.example .env        # then paste your key after SMARTSPECTRA_API_KEY=
