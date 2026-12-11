@@ -505,7 +505,7 @@ function renderVerdict(
     } else {
       const h = s as HoldResult;
       lines.push(
-        `step ${i + 1} hold    pre ${h.preRatio.toFixed(2)} (min ${r.thresholds.preMinRatio}), hold ${h.holdRatio.toFixed(2)} (max ${r.thresholds.holdMaxRatio}), recovery ${h.recoveryRatio.toFixed(2)} (min ${r.thresholds.recoveryMinRatio}), coverage ${h.coverage.toFixed(2)}`,
+        `step ${i + 1} hold    reaction ${h.delaySec.toFixed(1)} s, pre ${h.preRatio.toFixed(2)} (min ${r.thresholds.preMinRatio}), hold ${h.holdRatio.toFixed(2)} (max ${r.thresholds.holdMaxRatio}), recovery ${h.recoveryRatio.toFixed(2)} (min ${r.thresholds.recoveryMinRatio}), coverage ${h.coverage.toFixed(2)}`,
       );
     }
   });

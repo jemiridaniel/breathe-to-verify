@@ -40,6 +40,8 @@ function naturalBreather(rng: Rng, amp = 1) {
 
 /** Pacer-following behaviour for a plan, lagging the prompt by `lag` seconds. */
 function follower(plan: SessionPlan, timeline: Timeline, rng: Rng, lag: number) {
+  // Spoken cues get a faster reaction than the rhythm tone (seen in real runs).
+  const voiceLag = uniform(rng, 0.5, 1.8);
   const natural = naturalBreather(rng, 1);
   const pacedAmp = uniform(rng, 1.1, 1.6);
   return (t: number) => {
@@ -51,7 +53,7 @@ function follower(plan: SessionPlan, timeline: Timeline, rng: Rng, lag: number) 
         return pacedAmp * pacerAt(step as PacedStep, t - s - lag).value;
       }
       const h = step as HoldStep;
-      const cue = s + h.leadIn + lag;
+      const cue = s + h.leadIn + voiceLag;
       const release = cue + h.hold;
       if (t >= cue && t < release) return 0.6; // chest held still, a little expanded
       return natural(t);

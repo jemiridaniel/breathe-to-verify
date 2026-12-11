@@ -19,6 +19,9 @@ export interface Thresholds {
   recoveryMinRatio: number;
   /** Seconds after the hold cue before stillness is expected. */
   holdSettleSec: number;
+  /** Shortest and longest reaction delay searched for the spoken hold cues. */
+  holdDelayMin: number;
+  holdDelayMax: number;
   /** Seconds trimmed from the end of the stillness window. */
   holdEndTrimSec: number;
   /** Seconds before the hold cue that must still show breathing. */
@@ -34,13 +37,15 @@ export interface Thresholds {
 }
 
 export const DEFAULT_THRESHOLDS: Thresholds = {
-  minCorr: 0.7,
+  minCorr: 0.75,
   minHalfCorr: 0.6,
   maxLagSec: 5.0,
-  holdMaxRatio: 0.4,
+  holdMaxRatio: 0.3,
   recoveryMinRatio: 0.5,
   holdSettleSec: 1.5,
   holdEndTrimSec: 1.0,
+  holdDelayMin: 0.5,
+  holdDelayMax: 2.0,
   preCueSec: 3.5,
   preMinRatio: 0.1,
   minCoverage: 0.8,
@@ -92,6 +97,8 @@ export interface HoldResult {
   preRatio: number;
   holdRatio: number;
   recoveryRatio: number;
+  /** Reaction delay to the spoken cues that gave the stillest hold (s). */
+  delaySec: number;
   score: number;
   observed: number[];
   /** Grid indices where the hold starts and ends, for the chart. */
@@ -201,30 +208,35 @@ export function scoreHold(
   start: number,
   restStd: number,
   th: Thresholds = DEFAULT_THRESHOLDS,
-  delaySec = 0,
 ): HoldResult {
-  // The trace trails the prompt (reaction time plus the SDK's own smoothing),
-  // so the hold windows are shifted by the delay measured in the rhythm step.
+  // People react to the spoken "Hold your breath" / "Breathe again" within
+  // about a second, much faster than they track the smooth rhythm tone. So
+  // the hold step searches its own short delay range and keeps the one where
+  // the trace is stillest. The range is narrow (holdDelayMin..holdDelayMax),
+  // so a recording with a different hold time still falls outside it.
+  let best = { d: th.holdDelayMin, holdS: Infinity, holdCov: 0 };
+  for (let d = th.holdDelayMin; d <= th.holdDelayMax + 1e-9; d += 1 / th.gridHz) {
+    const cueD = start + step.leadIn + d;
+    const w = windowStd(samples, cueD + th.holdSettleSec, cueD + step.hold - th.holdEndTrimSec, th);
+    if (w.s < best.holdS) best = { d, holdS: w.s, holdCov: w.coverage };
+  }
+  const delaySec = best.d;
   const cue = start + step.leadIn + delaySec;
   const release = cue + step.hold;
-  const whole = resample(samples, start + delaySec, start + delaySec + step.duration, th.gridHz);
-  // Still breathing just before the cue: a recording that stops early fails here.
-  // The window is shorter than a breath or two, so only the mean is removed:
-  // detrending a half-breath would erase the very movement we look for.
+  const whole = resample(samples, start, start + step.duration + th.holdDelayMax, th.gridHz);
+  // Not frozen just before the cue. Only the mean is removed: detrending a
+  // window shorter than a breath would erase the movement we look for.
   const pre = windowStd(samples, cue - th.preCueSec, cue, th, false);
-  // End the stillness window early: people react to "Breathe again" faster
-  // than the rhythm delay suggests, so the last second can already show the release.
-  const hold = windowStd(samples, cue + th.holdSettleSec, release - th.holdEndTrimSec, th);
   const rec = windowStd(samples, release, release + step.recovery, th, false);
   const validOk = validOkFraction(validation, start, start + step.duration + delaySec);
   const preRatio = restStd > 0 ? pre.s / restStd : 0;
-  const holdRatio = restStd > 0 ? hold.s / restStd : Infinity;
+  const holdRatio = restStd > 0 ? best.holdS / restStd : Infinity;
   const recoveryRatio = restStd > 0 ? rec.s / restStd : 0;
   const holdScore = clamp01((0.8 - holdRatio) / (0.8 - 0.2));
   const recScore = clamp01(recoveryRatio / Math.max(th.recoveryMinRatio, 1e-9));
   const preScore = clamp01(preRatio / Math.max(th.preMinRatio, 1e-9));
   const score = Math.min(holdScore, recScore, preScore);
-  const coverage = Math.min(pre.coverage, hold.coverage, rec.coverage);
+  const coverage = Math.min(pre.coverage, best.holdCov, rec.coverage);
   const base = {
     kind: 'hold' as const,
     coverage,
@@ -232,10 +244,11 @@ export function scoreHold(
     preRatio,
     holdRatio,
     recoveryRatio,
+    delaySec,
     score,
     observed: detrend(whole.values),
-    holdFrom: Math.round(step.leadIn * th.gridHz),
-    holdTo: Math.round((step.leadIn + step.hold) * th.gridHz),
+    holdFrom: Math.round((step.leadIn + delaySec) * th.gridHz),
+    holdTo: Math.round((step.leadIn + delaySec + step.hold) * th.gridHz),
   };
 
   if (validOk < th.minValidOk) return { ...base, status: 'retry', reason: 'Moved out of frame during the hold' };
@@ -249,7 +262,11 @@ export function scoreHold(
   if (recoveryRatio < th.recoveryMinRatio) {
     return { ...base, status: 'fail', reason: 'Breathing did not resume after release' };
   }
-  return { ...base, status: 'pass', reason: `Held on cue (${pct(holdRatio)} of normal movement) and recovered` };
+  return {
+    ...base,
+    status: 'pass',
+    reason: `Held on cue (${pct(holdRatio)} of normal movement, reaction ${delaySec.toFixed(1)} s) and recovered`,
+  };
 }
 
 export function scoreSession(
@@ -261,18 +278,11 @@ export function scoreSession(
 ): SessionResult {
   const sorted = samples.slice().sort((a, b) => a.t - b.t);
   const baseline = scoreBaseline(sorted, validation, timeline.baselineStart, plan.baseline, th);
-  const steps: StepResult[] = [];
-  // Delay between prompt and trace, measured on the first rhythm that passed.
-  let delaySec = 1.0;
-  plan.steps.forEach((step, i) => {
-    if (step.kind === 'paced') {
-      const r = scorePaced(sorted, validation, step, timeline.stepStarts[i], th);
-      if (r.status === 'pass' && !steps.some((s) => s.kind === 'paced' && s.status === 'pass')) delaySec = r.lagSec;
-      steps.push(r);
-    } else {
-      steps.push(scoreHold(sorted, validation, step, timeline.stepStarts[i], baseline.restStd, th, delaySec));
-    }
-  });
+  const steps: StepResult[] = plan.steps.map((step, i) =>
+    step.kind === 'paced'
+      ? scorePaced(sorted, validation, step, timeline.stepStarts[i], th)
+      : scoreHold(sorted, validation, step, timeline.stepStarts[i], baseline.restStd, th),
+  );
   const all = [baseline.status, ...steps.map((s) => s.status)];
   let verdict: Verdict = 'verified';
   if (all.includes('fail')) verdict = 'not_verified';
