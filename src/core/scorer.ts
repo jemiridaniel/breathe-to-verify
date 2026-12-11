@@ -42,7 +42,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   holdSettleSec: 1.5,
   holdEndTrimSec: 1.0,
   preCueSec: 3.5,
-  preMinRatio: 0.35,
+  preMinRatio: 0.1,
   minCoverage: 0.8,
   minValidOk: 0.7,
   gridHz: 10,

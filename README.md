@@ -24,7 +24,7 @@ All logic is in [`src/core/scorer.ts`](src/core/scorer.ts); every threshold is i
 | --- | --- |
 | Rhythm match | Correlation between the chest trace and the prompt ≥ 0.70, at the best delay between 0 and 5 s (real sessions show about 2.5 s or more: reaction time plus the SDK's smoothing) |
 | Rhythm, both halves | Each half of the rhythm must also match (≥ 0.60) at that same delay, so a rhythm that lines up by chance for part of the window fails |
-| Still breathing before the cue | Movement in the 3.5 s before "hold" ≥ 0.35 × baseline |
+| Not frozen before the cue | Movement in the 3.5 s before "hold" ≥ 0.10 × baseline (a low floor: people breathe shallowly after the paced rhythm, so this only catches a frozen trace) |
 | Hold | Movement from 1.5 s after the cue to 1 s before release ≤ 0.40 × baseline. Hold windows are shifted by the delay measured in the rhythm step |
 | Recovery | Movement after release ≥ 0.50 × baseline |
 | Signal quality | ≥ 80% trace coverage and ≥ 70% "framing OK" reports in each window, otherwise the verdict is **retry**, never a false pass or fail |
