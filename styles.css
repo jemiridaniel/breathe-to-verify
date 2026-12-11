@@ -136,3 +136,7 @@ button.danger { background: transparent; color: var(--bad); border-color: var(--
 
 /* Headings get programmatic focus for screen readers; no visible ring needed. */
 h1[tabindex="-1"]:focus { outline: none; }
+
+/* Author display rules (e.g. .no-video{display:grid}) would otherwise beat the
+   hidden attribute and leave hidden elements on screen. */
+[hidden] { display: none !important; }

@@ -516,6 +516,7 @@ function renderVerdict(
 (async () => {
   config = await window.btv.getConfig();
   $('sim-badge').hidden = !config.simulate;
+  $('no-video').textContent = config.simulate ? 'Simulator: no camera in use' : 'Waiting for the camera...';
   if (!config.simulate && !config.apiKey) {
     $('screen-consent')
       .querySelector('.lead')!
