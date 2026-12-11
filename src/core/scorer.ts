@@ -19,6 +19,8 @@ export interface Thresholds {
   recoveryMinRatio: number;
   /** Seconds after the hold cue before stillness is expected. */
   holdSettleSec: number;
+  /** Seconds trimmed from the end of the stillness window. */
+  holdEndTrimSec: number;
   /** Seconds before the hold cue that must still show breathing. */
   preCueSec: number;
   /** Pre-cue variability must be at least this fraction of baseline. */
@@ -38,6 +40,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   holdMaxRatio: 0.4,
   recoveryMinRatio: 0.5,
   holdSettleSec: 1.5,
+  holdEndTrimSec: 1.0,
   preCueSec: 3.5,
   preMinRatio: 0.35,
   minCoverage: 0.8,
@@ -209,8 +212,10 @@ export function scoreHold(
   // The window is shorter than a breath or two, so only the mean is removed:
   // detrending a half-breath would erase the very movement we look for.
   const pre = windowStd(samples, cue - th.preCueSec, cue, th, false);
-  const hold = windowStd(samples, cue + th.holdSettleSec, release, th);
-  const rec = windowStd(samples, release + 1, release + step.recovery, th, false);
+  // End the stillness window early: people react to "Breathe again" faster
+  // than the rhythm delay suggests, so the last second can already show the release.
+  const hold = windowStd(samples, cue + th.holdSettleSec, release - th.holdEndTrimSec, th);
+  const rec = windowStd(samples, release, release + step.recovery, th, false);
   const validOk = validOkFraction(validation, start, start + step.duration + delaySec);
   const preRatio = restStd > 0 ? pre.s / restStd : 0;
   const holdRatio = restStd > 0 ? hold.s / restStd : Infinity;
